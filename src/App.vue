@@ -1,7 +1,7 @@
 <template>
     <div v-if="visible" class="logseq-rich-text-editor-overlay">
         <div id="rich-text-editor-container" @click.stop>
-            <RichTextEditor :visible="visible" @save="handleSave" @cancel="handleCancel" />
+            <RichTextEditor :visible="visible" :block-uuid="targetUuid" @save="handleSave" @cancel="handleCancel" />
         </div>
     </div>
 </template>
@@ -11,6 +11,7 @@ import { ref } from 'vue'
 import RichTextEditor from './components/RichTextEditor.vue'
 
 const visible = ref(false)
+const targetUuid = ref(null)
 
 const handleSave = (content) => {
     console.log('内容已保存:', content)
@@ -24,7 +25,8 @@ const handleCancel = () => {
 }
 
 // 打开编辑器
-async function openEditor() {
+async function openEditor(uuid = null) {
+    targetUuid.value = uuid
     visible.value = true
 }
 
@@ -36,6 +38,7 @@ function closeModal() {
 // 暴露方法给全局使用
 window.richTextEditor = {
     open: openEditor,
+    openSelected: openEditor,
     close: closeModal
 }
 

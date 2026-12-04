@@ -1,7 +1,11 @@
 <template>
   <div class="rich-text-editor">
     <div class="editor-header">
-      <h3>富文本编辑器</h3>
+      <h3>富文本编辑器 <span class="version">v{{ version }}</span></h3>
+      <div class="header-options">
+        <label><input type="checkbox" :checked="showFixed" @change="onToggle('fixed', $event)" />显示固定工具条</label>
+        <label><input type="checkbox" :checked="showFloating" @change="onToggle('floating', $event)" />显示浮动工具条</label>
+      </div>
       <div class="header-actions">
         <button @click="handleCancel" class="btn btn-cancel">x</button>
       </div>
@@ -21,17 +25,28 @@
 <script setup>
 import { ref, onUnmounted, watch } from 'vue'
 import { useEditor, EditorContent } from '@tiptap/vue-3'
-import StarterKit from '@tiptap/starter-kit'
-import Image from '@tiptap/extension-image'
-import Link from '@tiptap/extension-link'
-import Color from '@tiptap/extension-color'
-import { TextStyleKit } from '@tiptap/extension-text-style'
-import { MathExtension, convertHTMLToMarkdown, convertMarkdownToHTML } from '../extensions/MathExtension'
+import { convertHTMLToMarkdown, convertMarkdownToHTML } from '../extensions/MathExtension'
+import { createEditorExtensions, EDITOR_PROPS } from '../core/editorConfig'
+import { getToolbarVisible, setToolbarVisible } from '../core/toolbarSettings'
+import { applyToolbarVisibility } from '../core/selectionToolbar'
 import Toolbar from './Toolbar.vue'
-import { Marquee } from '../extensions/MarqueeExtension'
+import pkg from '../../package.json'
+
+const version = pkg.version
+const showFixed = ref(getToolbarVisible('fixed'))
+const showFloating = ref(getToolbarVisible('floating'))
+
+function onToggle(kind, event) {
+  const checked = event.target.checked
+  setToolbarVisible(kind, checked)
+  if (kind === 'fixed') showFixed.value = checked
+  else showFloating.value = checked
+  applyToolbarVisibility()
+}
 
 const props = defineProps({
-  visible: Boolean
+  visible: Boolean,
+  blockUuid: String
 })
 
 const emit = defineEmits(['save', 'cancel', 'preview'])
@@ -40,53 +55,8 @@ const currentBlock = ref(null)
 
 // 初始化Tiptap编辑器
 const editor = useEditor({
-  extensions: [
-    StarterKit.configure({
-      heading: {
-        levels: [1, 2, 3, 4, 5, 6]
-      },
-      bulletList: {
-        keepMarks: true,
-        keepAttributes: false,
-      },
-      orderedList: {
-        keepMarks: true,
-        keepAttributes: false,
-      },
-      underline: true,
-    }),
-    Image.configure({
-      inline: true,
-      allowBase64: true,
-    }),
-    Link.configure({
-      openOnClick: false,
-    }),
-    MathExtension.configure({
-      editor: null //后面会自动传递
-    }),
-    Color.configure({
-      types: ['textStyle'],
-    }),
-    TextStyleKit.configure({
-      "textStyle": {
-        mergeNestedSpanStyles: true,
-      },
-      color: {
-        types: ['textStyle'],
-      },
-      backgroundColor: {
-        types: ['textStyle'],
-      }
-    }),
-    Marquee
-  ],
-  editorProps: {
-    attributes: {
-      class: 'prose prose-sm focus:outline-none max-w-none',
-      spellcheck: 'false',
-    },
-  },
+  extensions: createEditorExtensions(),
+  editorProps: EDITOR_PROPS,
   content: "", // 初始化内容
   onUpdate: ({ editor }) => {
     // 可以在这里添加实时预览逻辑
@@ -107,7 +77,9 @@ const editor = useEditor({
 // 加载当前块内容
 const loadCurrentBlock = async () => {
   try {
-    const block = await logseq.Editor.getCurrentBlock()
+    const block = props.blockUuid
+      ? await logseq.Editor.getBlock(props.blockUuid)
+      : await logseq.Editor.getCurrentBlock()
     if (block) {
       currentBlock.value = block
 
@@ -191,6 +163,41 @@ onUnmounted(() => {
   font-size: 14px;
   font-weight: 600;
   margin: 0;
+}
+
+.editor-header h3 .version {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.8;
+  margin-left: 4px;
+}
+
+.header-options {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-right: 42px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #fff;
+  user-select: none;
+}
+
+.header-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.header-options input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #fff;
+  cursor: pointer;
+  vertical-align: middle;
 }
 
 .header-actions {

@@ -1,6 +1,6 @@
 {
   "name": "logseq-rich-text-editor",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "富文本编辑器插件，无需Markdown语法即可可视化编辑",
   "author": "jarray Tan & deepseek",
   "license": "Apache-2.0 license",
@@ -25,6 +25,7 @@
     "@tiptap/extension-code": "^3.15.3",
     "@tiptap/extension-code-block-lowlight": "^3.15.3",
     "@tiptap/extension-color": "^3.20.0",
+    "@tiptap/extension-highlight": "3.15.3",
     "@tiptap/extension-image": "^3.15.3",
     "@tiptap/extension-link": "^3.15.3",
     "@tiptap/extension-text-style": "^3.20.0",

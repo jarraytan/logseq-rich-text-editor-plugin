@@ -37,6 +37,11 @@
       <button @click="editor.chain().focus().toggleUnderline().run()" class="toolbar-btn" title="下划线">
         _
       </button>
+
+      <button @click="editor.chain().focus().toggleHighlight().run()"
+        :class="['toolbar-btn', { 'is-active': editor.isActive('highlight') }]" title="高亮 (==文本==)">
+        <span class="highlight-icon">H</span>
+      </button>
     </div>
 
     <div class="toolbar-group">
@@ -286,6 +291,12 @@ function toggleMarquee() {
 
 .toolbar-btn s {
   text-decoration: line-through;
+}
+
+.toolbar-btn .highlight-icon {
+  background: #fefcbf;
+  color: #333;
+  padding: 0 3px;
 }
 
 .toolbar-btn code {

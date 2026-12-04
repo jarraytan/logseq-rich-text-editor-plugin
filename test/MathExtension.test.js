@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import { createEditorExtensions } from "../src/core/editorConfig";
 import {
   convertHTMLToMarkdown,
   convertMarkdownToHTML,
@@ -331,5 +332,30 @@ describe("MathExtension", () => {
     expect(md2).toBe(
       `这是 @@html: <marquee direction="left">跑马灯文字</marquee>@@!`,
     );
+  });
+
+  it("test highlight markdown to html", () => {
+    const html = convertMarkdownToHTML("这是==高亮==文字");
+    expect(html).toBe("<p>这是<mark>高亮</mark>文字</p>");
+    // 代码块里的 == 不能被当成高亮
+    expect(convertMarkdownToHTML("`a==b`")).toContain("a==b");
+    expect(convertMarkdownToHTML("`a==b`")).not.toContain("<mark>");
+  });
+
+  it("test highlight html to markdown", () => {
+    const md = convertHTMLToMarkdown("<p>这是<mark>高亮</mark>文字</p>");
+    expect(md).toContain("这是==高亮==文字");
+    expect(md).not.toContain("<mark>");
+  });
+
+  it("should register highlight mark with toggleHighlight", () => {
+    const extensions = createEditorExtensions();
+    expect(extensions.map((ext) => ext.name)).toContain("highlight");
+    const highlightEditor = new Editor({
+      extensions,
+      content: "<p>Start</p>",
+    });
+    expect(highlightEditor.schema.marks.highlight).toBeDefined();
+    expect(highlightEditor.commands.toggleHighlight).toBeDefined();
   });
 });
