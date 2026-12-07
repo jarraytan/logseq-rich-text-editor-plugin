@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { createEditorExtensions } from "../src/core/editorConfig";
+import { rewriteLineMarkers } from "../src/core/selectionToolbar";
 import {
   convertHTMLToMarkdown,
   convertMarkdownToHTML,
@@ -335,16 +336,22 @@ describe("MathExtension", () => {
   });
 
   it("test highlight markdown to html", () => {
-    const html = convertMarkdownToHTML("这是==高亮==文字");
-    expect(html).toBe("<p>这是<mark>高亮</mark>文字</p>");
-    // 代码块里的 == 不能被当成高亮
-    expect(convertMarkdownToHTML("`a==b`")).toContain("a==b");
-    expect(convertMarkdownToHTML("`a==b`")).not.toContain("<mark>");
+    // Logseq 官方高亮语法是 ^^文本^^
+    expect(convertMarkdownToHTML("这是^^高亮^^文字")).toBe(
+      "<p>这是<mark>高亮</mark>文字</p>",
+    );
+    // 旧版 ==文本== 继续兼容
+    expect(convertMarkdownToHTML("这是==高亮==文字")).toBe(
+      "<p>这是<mark>高亮</mark>文字</p>",
+    );
+    // 代码块 / 行内代码里的高亮符号不能被误转
+    expect(convertMarkdownToHTML("`a^^b^^`")).not.toContain("<mark>");
+    expect(convertMarkdownToHTML("```\na^^b^^\n```")).not.toContain("<mark>");
   });
 
   it("test highlight html to markdown", () => {
     const md = convertHTMLToMarkdown("<p>这是<mark>高亮</mark>文字</p>");
-    expect(md).toContain("这是==高亮==文字");
+    expect(md).toContain("这是^^高亮^^文字");
     expect(md).not.toContain("<mark>");
   });
 
@@ -357,5 +364,34 @@ describe("MathExtension", () => {
     });
     expect(highlightEditor.schema.marks.highlight).toBeDefined();
     expect(highlightEditor.commands.toggleHighlight).toBeDefined();
+  });
+});
+
+describe("行首任务标记", () => {
+  it("插入任务状态并保留优先级", () => {
+    expect(rewriteLineMarkers("写报告", "taskStatus", "TODO").newLine).toBe(
+      "TODO 写报告",
+    );
+    expect(rewriteLineMarkers("[#A] 写报告", "taskStatus", "DONE").newLine).toBe(
+      "DONE [#A] 写报告",
+    );
+  });
+
+  it("替换已有标记而不堆叠", () => {
+    expect(
+      rewriteLineMarkers("TODO [#A] 写报告", "taskStatus", "NOW").newLine,
+    ).toBe("NOW [#A] 写报告");
+    expect(
+      rewriteLineMarkers("TODO [#A] 写报告", "priority", "[#C]").newLine,
+    ).toBe("TODO [#C] 写报告");
+  });
+
+  it("清除标记", () => {
+    expect(
+      rewriteLineMarkers("DONE [#B] 写报告", "taskStatus", "").newLine,
+    ).toBe("[#B] 写报告");
+    expect(rewriteLineMarkers("[#B] 写报告", "priority", "").newLine).toBe(
+      "写报告",
+    );
   });
 });

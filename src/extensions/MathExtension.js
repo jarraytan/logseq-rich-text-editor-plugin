@@ -217,8 +217,8 @@ const html2md = (html) => {
       // 删除线
       .replace(/<s[^>]*>(.*?)<\/s>/gi, "~~$1~~")
       .replace(/<del[^>]*>(.*?)<\/del>/gi, "~~$1~~")
-      // 高亮（Logseq 用 ==文本==）
-      .replace(/<mark[^>]*>(.*?)<\/mark>/gi, "==$1==")
+      // 高亮（Logseq 官方语法是 ^^文本^^）
+      .replace(/<mark[^>]*>(.*?)<\/mark>/gi, "^^$1^^")
       // 链接
       .replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, "[$2]($1)")
       // 引用
@@ -519,7 +519,8 @@ export const convertMarkdownToHTML = (markdown) => {
   // 删除线
   result = result.replace(/~~(.*?)~~/g, "<del>$1</del>");
 
-  // 高亮（Logseq 的 ==文本==，Tiptap 的 Highlight mark 渲染为 mark 标签）
+  // 高亮（Logseq 官方语法 ^^文本^^；==文本== 作为旧版兼容输入）
+  result = result.replace(/\^\^([^\^\n]+?)\^\^/g, "<mark>$1</mark>");
   result = result.replace(/==([^=\n]+?)==/g, "<mark>$1</mark>");
 
   // 下划线

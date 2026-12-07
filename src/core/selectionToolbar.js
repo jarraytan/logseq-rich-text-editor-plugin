@@ -102,7 +102,7 @@ export const FLOATING_BUTTONS = [
   { id: "italic", icon: "<em>I</em>", title: "斜体 (Ctrl+I)" },
   { id: "strike", icon: "<s>S</s>", title: "删除线" },
   { id: "underline", icon: "_", title: "下划线" },
-  { id: "highlight", icon: HIGHLIGHT_ICON, title: "高亮 (==文本==)" },
+  { id: "highlight", icon: HIGHLIGHT_ICON, title: "高亮 (^^文本^^)" },
   {
     id: "bulletList",
     icon: iconImg(listSvg, "无序列表"),
@@ -110,6 +110,8 @@ export const FLOATING_BUTTONS = [
     sepBefore: true,
   },
   { id: "orderedList", icon: iconImg(list2Svg, "有序列表"), title: "有序列表" },
+  { id: "taskStatus", icon: "☑", title: "任务状态", palette: "taskStatus", sepBefore: true },
+  { id: "priority", icon: "★", title: "优先级", palette: "priority", sepBefore: true },
   {
     id: "link",
     icon: iconImg(linkSvg, "超链接"),
@@ -141,6 +143,49 @@ const LINE_PREFIX = {
   orderedList: "1. ",
   blockquote: "> ",
 };
+
+// 任务状态 / 优先级：用下拉菜单选值，按 Logseq 语法改写当前行行首
+const TASK_STATUS_PRESETS = [
+  { value: "TODO", label: "TODO" },
+  { value: "DOING", label: "DOING" },
+  { value: "DONE", label: "DONE" },
+  { value: "LATER", label: "LATER" },
+  { value: "NOW", label: "NOW" },
+  { value: "", label: "清除" },
+];
+const PRIORITY_PRESETS = [
+  { value: "[#A]", label: "#A" },
+  { value: "[#B]", label: "#B" },
+  { value: "[#C]", label: "#C" },
+  { value: "", label: "清除" },
+];
+const LINE_MARKER = new Set(["taskStatus", "priority"]);
+// 这些下拉要在打开菜单时锁定光标位置（和 Emoji 一样）
+const POSITION_PALETTES = new Set(["emoji", "taskStatus", "priority"]);
+
+// 行首已有的任务状态 / 优先级先剥掉，再按新值重组，
+// 避免重复点击时堆成 "TODO DONE xxx" 或 "[#A] [#B] xxx"。
+export function rewriteLineMarkers(line, kind, value) {
+  let rest = line;
+  let task = "";
+  let priority = "";
+  const markerRe = /^(?:(TODO|DOING|DONE|LATER|NOW)|(\[#[ABC]\]))(?=\s|$)\s*/;
+  for (;;) {
+    const m = markerRe.exec(rest);
+    if (!m) break;
+    if (m[1]) task = m[1];
+    else priority = m[2];
+    rest = rest.slice(m[0].length);
+  }
+  const oldBodyStart = line.length - rest.length;
+  if (kind === "taskStatus") task = value || "";
+  else priority = value || "";
+  const parts = [];
+  if (task) parts.push(task);
+  if (priority) parts.push(priority);
+  const prefix = parts.length ? parts.join(" ") + " " : "";
+  return { newLine: prefix + rest, oldBodyStart, newBodyStart: prefix.length };
+}
 
 let proxyEditor = null;
 let hostDoc = null;
@@ -326,13 +371,17 @@ function stripMarkdownSyntax(text) {
   s = s.replace(/`([^`\n]*)`/g, "$1");
   s = s.replace(/(\*\*|__)(.*?)\1/g, "$2");
   s = s.replace(/~~(.*?)~~/g, "$1");
+  s = s.replace(/\^\^([^\^\n]+?)\^\^/g, "$1");
   s = s.replace(/==([^=\n]+?)==/g, "$1");
   s = s.replace(/(\*|_)(.*?)\1/g, "$2");
   // 下划线 / 颜色 / 跑马灯等内联 HTML
   s = s.replace(/<\/?[a-zA-Z][^>]*>/g, "");
   s = s.replace(/@@html:\s*/g, "").replace(/@@/g, "");
   // 行首的标题、引用、列表标记
-  s = s.replace(/^[ \t]{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/gm, "");
+  s = s.replace(
+    /^[ \t]{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+|(?:TODO|DOING|DONE|LATER|NOW)\s+|\[#[ABC]\]\s*)/gm,
+    "",
+  );
   // 残留的孤立语法字符
   s = s.replace(/[*_~`]/g, "");
   return s;
@@ -681,13 +730,13 @@ export async function applyCommand(commandId, args = {}, snapshot = null) {
     // Emoji / 列表 / 引用一律用持续记录的最后一次有效位置，
     // 不用点击瞬间的实时选区（点工具条时 textarea 选区已被抢走）。
     const recorded =
-      commandId === "emoji"
+      commandId === "emoji" || LINE_MARKER.has(commandId)
         ? paletteSnapshot || currentRecordedSnapshot()
         : LINE_PREFIX[commandId]
           ? currentRecordedSnapshot()
           : null;
     if (recorded) {
-      if (commandId === "emoji") paletteSnapshot = null;
+      if (commandId === "emoji" || LINE_MARKER.has(commandId)) paletteSnapshot = null;
       let uuid = recorded.uuid || lastSnapshot?.uuid;
       if (!uuid) {
         const b = await logseq.Editor.getCurrentBlock();
@@ -746,6 +795,36 @@ export async function applyCommand(commandId, args = {}, snapshot = null) {
         syncTextareaValue(ta, markdown, caretAfter, caretAfter);
       }
       log("Emoji 直接插入:", insertAt, args.value);
+      return true;
+    }
+
+    // 任务状态 / 优先级：按最后一次光标位置改写当前行行首，复用已有标记。
+    if (LINE_MARKER.has(commandId) && args.value !== undefined) {
+      const ta = target.el?.isConnected ? target.el : getLiveTextarea();
+      const blockEntity = await logseq.Editor.getBlock(target.uuid);
+      const source = ta
+        ? ta.value
+        : (target.source ?? blockEntity?.content ?? "");
+      const caret = target.caret ?? target.start ?? source.length;
+      const lineStart = source.lastIndexOf("\n", Math.max(0, caret - 1)) + 1;
+      const nextNewline = source.indexOf("\n", caret);
+      const lineEnd = nextNewline === -1 ? source.length : nextNewline;
+      const line = source.slice(lineStart, lineEnd);
+      const { newLine, oldBodyStart, newBodyStart } = rewriteLineMarkers(
+        line,
+        commandId,
+        args.value,
+      );
+      const markdown =
+        source.slice(0, lineStart) + newLine + source.slice(lineEnd);
+      await logseq.Editor.updateBlock(target.uuid, markdown);
+      if (ta) {
+        const oldOffset = Math.max(0, Math.min(caret - lineStart, line.length));
+        const bodyOffset = Math.max(0, oldOffset - oldBodyStart);
+        const caretAfter = lineStart + newBodyStart + bodyOffset;
+        syncTextareaValue(ta, markdown, caretAfter, caretAfter);
+      }
+      log("行首标记:", commandId, args.value || "(清除)", lineStart);
       return true;
     }
 
@@ -896,6 +975,36 @@ function injectStyles(doc) {
       background: transparent;
       border-color: transparent;
     }
+    .rte-text-swatch {
+      width: auto;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 6px;
+      font-size: 12px;
+      color: var(--ls-primary-text-color, #333);
+      background: var(--ls-secondary-background-color, #f5f5f5);
+    }
+    /* 任务状态 / 优先级下拉单列排布；颜色和 Emoji 面板保持多行网格 */
+    .rte-palette-taskStatus,
+    .rte-palette-priority {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      max-width: none;
+      min-width: 86px;
+    }
+    .rte-palette-taskStatus .rte-swatch,
+    .rte-palette-priority .rte-swatch {
+      width: 100%;
+      text-align: left;
+      border: none;
+      border-bottom: 1px solid var(--ls-border-color, #d0d7de);
+      border-radius: 0;
+      background: transparent;
+    }
+    .rte-palette-taskStatus .rte-swatch:last-child,
+    .rte-palette-priority .rte-swatch:last-child {
+      border-bottom: none;
+    }
     .rte-btn:disabled {
       opacity: .4 !important;
       cursor: not-allowed !important;
@@ -929,10 +1038,11 @@ function makeButton(doc, config, onPalette, isFloating) {
     e.stopPropagation();
     log("按钮触发:", config.id, isFloating ? "浮动条" : "固定条");
     if (config.palette) {
-      if (config.palette === "emoji") {
+      if (POSITION_PALETTES.has(config.palette)) {
         paletteSnapshot = currentRecordedSnapshot();
         log(
-          "Emoji 面板使用记录位置:",
+          "面板锁定位置:",
+          config.palette,
           paletteSnapshot?.start,
           paletteSnapshot?.end,
         );
@@ -981,9 +1091,14 @@ function makePalette(doc, kind, presets, commandId, isFloating) {
   presets.forEach((color) => {
     const swatch = doc.createElement("button");
     swatch.type = "button";
-    swatch.className = color.emoji ? "rte-swatch rte-emoji" : "rte-swatch";
+    const textSwatch = kind === "taskStatus" || kind === "priority";
+    swatch.className = textSwatch
+      ? "rte-swatch rte-text-swatch"
+      : color.emoji
+        ? "rte-swatch rte-emoji"
+        : "rte-swatch";
     swatch.title = color.label;
-    if (color.emoji) swatch.textContent = color.emoji;
+    if (textSwatch || color.emoji) swatch.textContent = color.label;
     else swatch.style.background = color.value;
     const choose = (e) => {
       e.stopPropagation();
@@ -1065,6 +1180,12 @@ function buildButtons(doc, container, isFloating) {
   );
   container.appendChild(
     makePalette(doc, "bgColor", BG_PRESETS, "bgColor", isFloating),
+  );
+  container.appendChild(
+    makePalette(doc, "taskStatus", TASK_STATUS_PRESETS, "taskStatus", isFloating),
+  );
+  container.appendChild(
+    makePalette(doc, "priority", PRIORITY_PRESETS, "priority", isFloating),
   );
 }
 
@@ -1357,14 +1478,17 @@ export function initSelectionToolbar() {
   log("初始化完成，宿主:", hostDoc === document ? "iframe" : "Logseq 主窗口");
 }
 
-logseq.beforeunload(() => {
-  hostDoc?.removeEventListener("selectionchange", onSelectionChange);
-  hostDoc?.removeEventListener("focusout", onBlur);
-  hostDoc?.removeEventListener("mousedown", onOutsideMouseDown, true);
-  ["keyup", "mouseup", "input"].forEach((ev) =>
-    hostDoc?.removeEventListener(ev, rememberSelection, true),
-  );
-  removeInjected(hostDoc);
-  proxyEditor?.destroy();
-  proxyEditor = null;
-});
+// 测试环境里没有 logseq 全局，跳过注册即可（插件运行时照常执行）
+if (typeof logseq !== "undefined") {
+  logseq.beforeunload(() => {
+    hostDoc?.removeEventListener("selectionchange", onSelectionChange);
+    hostDoc?.removeEventListener("focusout", onBlur);
+    hostDoc?.removeEventListener("mousedown", onOutsideMouseDown, true);
+    ["keyup", "mouseup", "input"].forEach((ev) =>
+      hostDoc?.removeEventListener(ev, rememberSelection, true),
+    );
+    removeInjected(hostDoc);
+    proxyEditor?.destroy();
+    proxyEditor = null;
+  });
+}

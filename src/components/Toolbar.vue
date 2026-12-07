@@ -39,7 +39,7 @@
       </button>
 
       <button @click="editor.chain().focus().toggleHighlight().run()"
-        :class="['toolbar-btn', { 'is-active': editor.isActive('highlight') }]" title="高亮 (==文本==)">
+        :class="['toolbar-btn', { 'is-active': editor.isActive('highlight') }]" title="高亮 (^^文本^^)">
         <span class="highlight-icon">H</span>
       </button>
     </div>
