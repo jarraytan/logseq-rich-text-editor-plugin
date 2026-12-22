@@ -1,5 +1,16 @@
 <template>
   <div class="toolbar" v-if="editor">
+    <!-- 撤销和重做 -->
+    <div class="toolbar-group">
+      <button @click="editor.chain().focus().undo().run()" class="toolbar-btn" title="撤销 (Ctrl+Z)">
+        ↶
+      </button>
+
+      <button @click="editor.chain().focus().redo().run()" class="toolbar-btn" title="重做 (Ctrl+Y)">
+        ↷
+      </button>
+    </div>
+
     <div class="toolbar-group">
       <button @click="toggleEmojiPicker" class="toolbar-btn emoji-btn" :class="{ 'is-active': showEmojiPicker }"
         title="插入Emoji">
@@ -45,8 +56,10 @@
     </div>
 
     <div class="toolbar-group">
-      <button v-for="level in [1, 2, 3]" :key="level" @click="toggleHeading(level)"
-        :class="['toolbar-btn', { 'is-active': editor.isActive('heading', { level }) }]" :title="`标题 ${level}`">
+      <button v-for="level in [1, 2, 3]" :key="level" @click="toggleHeading(level)" :class="[
+        'toolbar-btn',
+        { 'is-active': editor.isActive('heading', { level }) },
+      ]" :title="`标题 ${level}`">
         H{{ level }}
       </button>
     </div>
@@ -57,11 +70,12 @@
         <img :src="list" alt="无序列表" />
       </button>
 
-      <button @click="editor.chain().focus().toggleOrderedList().run()"
-        :class="['toolbar-btn', { 'is-active': editor.isActive('orderedList') }]" title="有序列表">
+      <button @click="editor.chain().focus().toggleOrderedList().run()" :class="[
+        'toolbar-btn',
+        { 'is-active': editor.isActive('orderedList') },
+      ]" title="有序列表">
         <img :src="list2" alt="有序列表" />
       </button>
-
     </div>
 
     <div class="toolbar-group">
@@ -94,49 +108,37 @@
 
     <!-- Latex -->
     <Latex :editor="editor" />
-
-    <!-- 撤销和重做 -->
-    <div class="toolbar-group">
-      <button @click="editor.chain().focus().undo().run()" class="toolbar-btn" title="撤销 (Ctrl+Z)">
-        ↶
-      </button>
-
-      <button @click="editor.chain().focus().redo().run()" class="toolbar-btn" title="重做 (Ctrl+Y)">
-        ↷
-      </button>
-    </div>
   </div>
 
   <prompt ref="promptBox" />
 </template>
 
 <script setup>
-
-import Latex from './LatexToolbar.vue'
-import list from "./icon/list.svg"
-import list2 from "./icon/list2.svg"
-import link from "./icon/link.svg"
-import img from "./icon/img.svg"
-import code from "./icon/code.svg"
-import codeblock from "./icon/codeblock.svg"
-import prompt from '../extensions/prompt.vue'
-import EmojiPanel from './EmojiPanel.vue'
-import ColorPanel from './ColorPanel.vue'
-import { ref } from 'vue';
+import Latex from "./LatexToolbar.vue";
+import list from "./icon/list.svg";
+import list2 from "./icon/list2.svg";
+import link from "./icon/link.svg";
+import img from "./icon/img.svg";
+import code from "./icon/code.svg";
+import codeblock from "./icon/codeblock.svg";
+import prompt from "../extensions/prompt.vue";
+import EmojiPanel from "./EmojiPanel.vue";
+import ColorPanel from "./ColorPanel.vue";
+import { ref } from "vue";
 
 const props = defineProps({
   editor: {
     type: Object,
-    required: true
-  }
-})
+    required: true,
+  },
+});
 
 const promptBox = ref(null);
 const showEmojiPicker = ref(false);
 
 const toggleHeading = (level) => {
-  props.editor.chain().focus().toggleHeading({ level }).run()
-}
+  props.editor.chain().focus().toggleHeading({ level }).run();
+};
 
 const addLink = async () => {
   const url = await promptBox.value.open(
@@ -147,14 +149,19 @@ const addLink = async () => {
   if (url) {
     // 如果已经有选中文本，直接添加链接
     if (props.editor.state.selection.empty) {
-      props.editor.chain().focus().setLink({ href: url }).insertContent(url).run()
+      props.editor
+        .chain()
+        .focus()
+        .setLink({ href: url })
+        .insertContent(url)
+        .run();
     } else {
-      props.editor.chain().focus().setLink({ href: url }).run()
+      props.editor.chain().focus().setLink({ href: url }).run();
     }
   } else {
-    logseq.UI.showMsg('缺少URL地址', 'warning')
+    logseq.UI.showMsg("缺少URL地址", "warning");
   }
-}
+};
 
 const addImage = async () => {
   const url = await promptBox.value.open(
@@ -167,13 +174,13 @@ const addImage = async () => {
     if (empty || from === to) {
       props.editor.chain().focus().setImage({ src: url }).run();
     } else {
-      const text = props.editor.state.doc.textBetween(from, to, '\n');// 获取纯文本
-      props.editor.chain().focus().setImage({ src: url, alt: text }).run()
+      const text = props.editor.state.doc.textBetween(from, to, "\n"); // 获取纯文本
+      props.editor.chain().focus().setImage({ src: url, alt: text }).run();
     }
   } else {
-    logseq.UI.showMsg('缺少图片地址', 'warning')
+    logseq.UI.showMsg("缺少图片地址", "warning");
   }
-}
+};
 
 const addCodeBlock = async () => {
   const lang = await promptBox.value.open(
@@ -186,7 +193,7 @@ const addCodeBlock = async () => {
   } else {
     props.editor.chain().focus().setCodeBlock().run();
   }
-}
+};
 
 // 插入Emoji
 const insertEmoji = (emoji) => {
@@ -196,7 +203,7 @@ const insertEmoji = (emoji) => {
 
   // 自动关闭选择器
   closePicker();
-}
+};
 
 const closePicker = () => {
   showEmojiPicker.value = false;
@@ -207,22 +214,21 @@ function toggleEmojiPicker() {
   showEmojiPicker.value = !showEmojiPicker.value;
 }
 
-
 // 切换跑马灯效果
 function toggleMarquee() {
-  if (!props.editor) return
+  if (!props.editor) return;
 
   const { from, to, empty } = props.editor.state.selection;
-  if (!props.editor.isActive('marquee')) { //没有打开时，必须先选中文本；已打开时直接关闭
+  if (!props.editor.isActive("marquee")) {
+    //没有打开时，必须先选中文本；已打开时直接关闭
     if (empty || from === to) {
-      logseq.UI.showMsg('请先选中要添加跑马灯效果的文字', 'warning')
-      return
+      logseq.UI.showMsg("请先选中要添加跑马灯效果的文字", "warning");
+      return;
     }
-    props.editor.chain().focus().setMarquee().run()
-  }
-  else {
-    props.editor.commands.selectMarquee()
-    props.editor.commands.unsetMarquee()
+    props.editor.chain().focus().setMarquee().run();
+  } else {
+    props.editor.commands.selectMarquee();
+    props.editor.commands.unsetMarquee();
   }
 }
 </script>
@@ -234,7 +240,7 @@ function toggleMarquee() {
   gap: 4px;
   padding: 12px;
   background: #f8f9fa;
-  border-bottom: 1px solid #e0e0e0;
+  /* border-bottom: 1px solid #e0e0e0; */
 }
 
 .toolbar-group {

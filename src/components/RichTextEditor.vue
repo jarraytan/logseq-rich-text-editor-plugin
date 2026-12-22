@@ -1,7 +1,9 @@
 <template>
   <div class="rich-text-editor">
     <div class="editor-header">
-      <h3>富文本编辑器 <span class="version">v{{ version }}</span></h3>
+      <h3>
+        富文本编辑器 <span class="version">v{{ version }}</span>
+      </h3>
       <div class="header-options">
         <label><input type="checkbox" :checked="showFixed" @change="onToggle('fixed', $event)" />显示固定工具条</label>
         <label><input type="checkbox" :checked="showFloating" @change="onToggle('floating', $event)" />显示浮动工具条</label>
@@ -23,35 +25,38 @@
 </template>
 
 <script setup>
-import { ref, onUnmounted, watch } from 'vue'
-import { useEditor, EditorContent } from '@tiptap/vue-3'
-import { convertHTMLToMarkdown, convertMarkdownToHTML } from '../extensions/MathExtension'
-import { createEditorExtensions, EDITOR_PROPS } from '../core/editorConfig'
-import { getToolbarVisible, setToolbarVisible } from '../core/toolbarSettings'
-import { applyToolbarVisibility } from '../core/selectionToolbar'
-import Toolbar from './Toolbar.vue'
-import pkg from '../../package.json'
+import { ref, onUnmounted, watch } from "vue";
+import { useEditor, EditorContent } from "@tiptap/vue-3";
+import {
+  convertHTMLToMarkdown,
+  convertMarkdownToHTML,
+} from "../extensions/MathExtension";
+import { createEditorExtensions, EDITOR_PROPS } from "../core/editorConfig";
+import { getToolbarVisible, setToolbarVisible } from "../core/toolbarSettings";
+import { applyToolbarVisibility } from "../core/selectionToolbar";
+import Toolbar from "./Toolbar.vue";
+import pkg from "../../package.json";
 
-const version = pkg.version
-const showFixed = ref(getToolbarVisible('fixed'))
-const showFloating = ref(getToolbarVisible('floating'))
+const version = pkg.version;
+const showFixed = ref(getToolbarVisible("fixed"));
+const showFloating = ref(getToolbarVisible("floating"));
 
 function onToggle(kind, event) {
-  const checked = event.target.checked
-  setToolbarVisible(kind, checked)
-  if (kind === 'fixed') showFixed.value = checked
-  else showFloating.value = checked
-  applyToolbarVisibility()
+  const checked = event.target.checked;
+  setToolbarVisible(kind, checked);
+  if (kind === "fixed") showFixed.value = checked;
+  else showFloating.value = checked;
+  applyToolbarVisibility();
 }
 
 const props = defineProps({
   visible: Boolean,
-  blockUuid: String
-})
+  blockUuid: String,
+});
 
-const emit = defineEmits(['save', 'cancel', 'preview'])
+const emit = defineEmits(["save", "cancel", "preview"]);
 
-const currentBlock = ref(null)
+const currentBlock = ref(null);
 
 // 初始化Tiptap编辑器
 const editor = useEditor({
@@ -62,78 +67,82 @@ const editor = useEditor({
     // 可以在这里添加实时预览逻辑
     //TODO 实时预览
 
-    emit('preview', editor.getHTML())
+    emit("preview", editor.getHTML());
   },
   // 添加 onTransaction 钩子确保节点视图更新
   onTransaction: ({ transaction, editor }) => {
     // 确保数学节点在事务后更新
     if (transaction.docChanged) {
       // 触发视图更新
-      editor.view.updateState(editor.state)
+      editor.view.updateState(editor.state);
     }
-  }
-})
+  },
+});
 
 // 加载当前块内容
 const loadCurrentBlock = async () => {
   try {
     const block = props.blockUuid
       ? await logseq.Editor.getBlock(props.blockUuid)
-      : await logseq.Editor.getCurrentBlock()
+      : await logseq.Editor.getCurrentBlock();
     if (block) {
-      currentBlock.value = block
+      currentBlock.value = block;
 
       if (editor.value) {
         // 将Markdown转换为HTML
-        const html = await convertMarkdownToHTML(block.content)
-        console.log('加载块内容:', html)
-        editor.value.commands.setContent(html)
+        const html = await convertMarkdownToHTML(block.content);
+        console.log("加载块内容:", html);
+        editor.value.commands.setContent(html);
       }
     }
   } catch (error) {
-    console.error('加载块失败:', error)
+    console.error("加载块失败:", error);
   }
-}
+};
 
 // 保存内容
 const handleSave = async () => {
-  if (!editor.value || !currentBlock.value) return
+  if (!editor.value || !currentBlock.value) return;
 
   try {
-    const html = editor.value.getHTML()
-    const markdown = await convertHTMLToMarkdown(html)
+    const html = editor.value.getHTML();
+    const markdown = await convertHTMLToMarkdown(html);
 
     // 更新块内容
-    await logseq.Editor.updateBlock(currentBlock.value.uuid, markdown)
+    await logseq.Editor.updateBlock(currentBlock.value.uuid, markdown);
 
     // 关闭编辑器
-    logseq.hideMainUI()
+    logseq.hideMainUI();
 
-    emit('save', { markdown, html })
+    emit("save", { markdown, html });
   } catch (error) {
-    console.error('保存失败:', error)
-    logseq.UI.showMsg('保存失败', 'error')
+    console.error("保存失败:", error);
+    logseq.UI.showMsg("保存失败", "error");
   }
-}
+};
 
 // 取消编辑
 const handleCancel = () => {
-  emit('cancel')
-  logseq.hideMainUI()
-}
+  emit("cancel");
+  logseq.hideMainUI();
+};
 
-watch(() => props.visible, async (newVisible, oldvisible) => {
-  if (newVisible) {
-    await loadCurrentBlock()
-  }
-}, { immediate: true })
+watch(
+  () => props.visible,
+  async (newVisible, oldvisible) => {
+    if (newVisible) {
+      await loadCurrentBlock();
+    }
+  },
+  { immediate: true },
+);
 
 // 清理
 onUnmounted(() => {
   if (editor.value) {
-    editor.value.destroy()
+    editor.value.destroy();
   }
-})
+});
 </script>
 
 <style scoped>
@@ -249,7 +258,7 @@ onUnmounted(() => {
 .editor-footer {
   padding: 12px 24px;
   background: #f8f9fa;
-  border-top: 1px solid #e0e0e0;
+  /* border-top: 1px solid #e0e0e0; */
   color: #666;
   font-size: 12px;
   text-align: right;
@@ -258,7 +267,6 @@ onUnmounted(() => {
 
 .prose-mirror-wrapper {
   min-height: 300px;
-  padding: 16px;
   outline: none;
   overflow-y: auto;
 }
