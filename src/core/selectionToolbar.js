@@ -263,8 +263,10 @@ function rememberSelection() {
   if (changed) log("记录选区:", start, end, selectedText ? "选区" : "光标");
 }
 
-function getHostDocument() {
-  if (hostDoc) return hostDoc;
+function getHostDocument(allowFallback = true) {
+  // 只有真正拿到宿主文档才算缓存成功。回退到 iframe 自身不算，
+  // 否则正式版加载过快、首次探测失败时会永久锁死在沙盒里。
+  if (hostDoc && hostDoc !== window.document) return hostDoc;
   for (const win of [window.parent, window.top]) {
     try {
       if (
@@ -281,6 +283,7 @@ function getHostDocument() {
       log("访问宿主文档失败:", e.message);
     }
   }
+  if (!allowFallback) return null;
   hostDoc = window.document;
   log("未能访问宿主文档，退回 iframe 自身");
   return hostDoc;
@@ -1435,10 +1438,7 @@ function removeInjected(doc) {
   doc.getElementById(STYLE_ID)?.remove();
 }
 
-export function initSelectionToolbar() {
-  if (initialized) return;
-  initialized = true;
-  const doc = getHostDocument();
+function mountToolbar(doc) {
   removeInjected(doc);
   injectStyles(doc);
 
@@ -1475,7 +1475,31 @@ export function initSelectionToolbar() {
   doc.defaultView?.addEventListener("resize", hideToolbar);
   updateToolbarButtonStates(false);
   applyToolbarVisibility();
-  log("初始化完成，宿主:", hostDoc === document ? "iframe" : "Logseq 主窗口");
+  log("挂载完成，宿主:", doc === window.document ? "iframe" : "Logseq 主窗口");
+}
+
+export function initSelectionToolbar() {
+  if (initialized) return;
+  initialized = true;
+
+  // 正式版加载快，logseq.ready() 时宿主 body 可能还没挂好。
+  // 一旦回退到 iframe 就再也拿不到选区，必须持续重试直到拿到真宿主。
+  const tryMount = (attempt) => {
+    const doc = getHostDocument(false);
+    if (doc) {
+      mountToolbar(doc);
+      return;
+    }
+    if (attempt < 20) {
+      setTimeout(() => tryMount(attempt + 1), 150);
+    } else {
+      // 兜底：真宿主始终不可达时，至少在 iframe 内挂一份不至于完全失效。
+      console.warn("[RTE] 无法访问 Logseq 主文档，工具条只能挂在 iframe 内");
+      hostDoc = window.document;
+      mountToolbar(hostDoc);
+    }
+  };
+  tryMount(0);
 }
 
 // 测试环境里没有 logseq 全局，跳过注册即可（插件运行时照常执行）

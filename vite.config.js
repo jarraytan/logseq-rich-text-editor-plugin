@@ -20,7 +20,9 @@ export default defineConfig(({ mode }) => ({
     minify: mode === "debug" ? false : "terser", //false for debugging
     terserOptions: {
       compress: {
-        drop_console: true,
+        // 只删调试日志，保留 console.warn/error。
+        // 正式版出问题时 drop_console:true 会把所有报错抹成 void 0，无法排查。
+        pure_funcs: ["console.log"],
         drop_debugger: true,
       },
     },
